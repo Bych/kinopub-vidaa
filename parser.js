@@ -268,7 +268,8 @@
       startIndex: typeof startIndex === 'number' ? startIndex : -1, // episode the site would continue with
       subscribed: sub ? attr(sub, 'data-subscribed') === '1' : null,
       favorites: favs,
-      similar: similar
+      similar: similar,
+      trailer: trailer(d)
     };
   }
   /* Table cell text; rating icons (IMDb / Кинопоиск) become labels. */
@@ -309,6 +310,55 @@
     return out;
   }
 
+  /* Catalog filter form of a section page (/movie, /serial, …): form#kpFilters (new design)
+     or form#form-item-filter (old design). Returns { action, fields } where a field is
+       { name, label, type: 'select', options: [{ v, t }], value }
+       { name, label, type: 'range', min, max, step, value: 'from;to' or '' }   (years, ratings)
+       { name, label, type: 'check', value: '1', on }
+     The site expects ranges as "from;to" in one parameter (years=1990;1995). */
+  var RANGES = { years: { min: 1912, max: new Date().getFullYear(), step: 1 }, kinopoisk: { min: 0, max: 10, step: 0.5 }, imdb: { min: 0, max: 10, step: 0.5 } };
+  function filters(d) {
+    var f = d.querySelector('form#kpFilters') || d.querySelector('form#form-item-filter');
+    if (!f) return null;
+    var out = [], seen = {};
+    function labelOf(e) {
+      var id = attr(e, 'id'), l = id ? f.querySelector('label[for="' + id + '"]') : null;
+      if (!l) l = closest(e, function (x) { return x.tagName === 'LABEL'; }, f);
+      if (!l) { var box = closest(e.parentNode, function (x) { return !!x.querySelector('label'); }, f); l = box ? box.querySelector('label') : null; }
+      return txt(l).replace(/\s*\d{4}\s*—\s*\d{4}$/, '');
+    }
+    toArr(f.querySelectorAll('select, input')).forEach(function (e) {
+      var name = attr(e, 'name') || (attr(e, 'data-kp-role') === 'from' ? attr(e, 'data-kp-pair') : '');
+      if (!name || seen[name] || name === '_csrf' || name === 'imfeeling') return;
+      if (e.tagName === 'SELECT') {
+        seen[name] = 1;
+        var opts = toArr(e.options).map(function (o) { return { v: attr(o, 'value') != null ? o.value : txt(o), t: txt(o) }; });
+        var sel = toArr(e.options).filter(function (o) { return o.selected || o.hasAttribute('selected'); })[0];
+        out.push({ name: name, label: labelOf(e), type: 'select', options: opts, value: sel ? sel.value : (opts[0] ? opts[0].v : '') });
+      } else if ((e.type || '').toLowerCase() === 'checkbox') {
+        seen[name] = 1;
+        out.push({ name: name, label: labelOf(e), type: 'check', value: attr(e, 'value') || '1', on: e.checked || e.hasAttribute('checked') });
+      } else if (RANGES[name]) {
+        seen[name] = 1;
+        var r = RANGES[name], from = f.querySelector('[data-kp-pair="' + name + '"][data-kp-role="from"]'), to = f.querySelector('[data-kp-pair="' + name + '"][data-kp-role="to"]');
+        var min = parseFloat(attr(from, 'min')), max = parseFloat(attr(from, 'max'));
+        var val = from ? ((attr(from, 'value') || attr(to, 'value')) ? (attr(from, 'value') || attr(from, 'min')) + ';' + (attr(to, 'value') || attr(to, 'max')) : '') : (attr(e, 'value') || '');
+        if (!/;/.test(val)) val = '';
+        out.push({ name: name, label: labelOf(from || e), type: 'range', min: isNaN(min) ? r.min : min, max: isNaN(max) ? r.max : max, step: r.step, value: val });
+      }
+    });
+    return { action: attr(f, 'action'), fields: out };
+  }
+
+  /* Trailer (HLS) on an item page: #kpTrailer (new design) or #trailer (old one) */
+  function trailer(d) {
+    var s = d.querySelector('#kpTrailer source[src], #trailer source[src], #kpTrailer video[src], #trailer video[src]');
+    var u = attr(s, 'src');
+    if (!u) return '';
+    if (u.indexOf('//') === 0) u = 'https:' + u;
+    return u;
+  }
+
   /* Error text on the login page (wrong password etc.) */
   function loginError(d) {
     var e = d.querySelector('.help-block-error') || d.querySelector('.invalid-feedback') || d.querySelector('.alert-danger') || d.querySelector('.has-error .help-block');
@@ -317,7 +367,7 @@
 
   root.KP_PARSE = {
     doc: doc, cards: cards, list: list, home: home, item: item, seasonJson: seasonJson,
-    folders: folders, user: user, isLoginPage: isLoginPage, loginError: loginError,
+    folders: folders, user: user, isLoginPage: isLoginPage, loginError: loginError, filters: filters, trailer: trailer,
     scriptVar: scriptVar, itemId: itemId
   };
 })(typeof window !== 'undefined' ? window : this);

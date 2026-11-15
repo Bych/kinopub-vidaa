@@ -247,3 +247,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .tile .tr-pill b { font-weight: bold; }
 .tile .tr-kp { color: #ff8a1f; }
 .tile .tr-imdb { color: #f5c518; }
+
+/* on-screen keyboard: the focused key is filled, no ring sticking out of the key */
+.osk .key.focusable.focus { outline: none; box-shadow: inset 0 0 0 3px #fff; }
+/* catalog filter */
+.filter-box { position: absolute; left: 60px; right: 60px; top: 130px; bottom: 30px; overflow: hidden; }
+.filter-box .fbtn { display: inline-block; width: 576px; margin: 0 14px 16px 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter-box .fbtn.on { box-shadow: inset 5px 0 0 #ff5c35; }
+.filter-actions { margin-top: 18px; }
+.filter-actions .btn { margin-right: 16px; }
+#section-filter.on { box-shadow: inset 0 -4px 0 #ff5c35; }
+.overlay-box { overflow: hidden; }

@@ -248,12 +248,14 @@
   /* ---------- overlay (pop-up list over the item screen) ---------- */
   var overlay = {
     open: false, node: $('item-overlay'), back: null,
-    show: function (title, buttons) {
-      var o = overlay.node; clear(o);
+    /* show(title, buttons[, node, buttonToFocus]) — node defaults to the item screen's overlay */
+    show: function (title, buttons, node, first) {
+      var o = overlay.node = node || $('item-overlay'); clear(o);
       var box = el('div', 'overlay-box'); box.appendChild(el('h2', null, title));
       each(buttons, function (b) { box.appendChild(b); });
       o.appendChild(box); o.className = 'overlay show';
-      overlay.back = focused; overlay.open = true; focusFirst();
+      overlay.back = focused; overlay.open = true;
+      if (first) focus(first); else focusFirst();
     },
     close: function () { overlay.node.className = 'overlay'; overlay.open = false; if (overlay.back) focus(overlay.back); }
   };
@@ -525,8 +527,10 @@
   });
 
   /* ---------- section grid (catalog, bookmark folder, history) ---------- */
-  var section = { path: '/movie', order: 'updated', sortable: true };
+  /* section.f[path] = chosen filter values, { name: value } (ranges as name + ':from' / ':to') */
+  var section = { path: '/movie', order: 'updated', sortable: true, f: {}, def: null };
   function openSection(path, title, sortable) {
+    if (section.path !== path) section.def = null;
     section.path = path; section.sortable = !!sortable;
     $('section-title').textContent = title;
     $('section-sorts').style.display = sortable ? '' : 'none';
@@ -535,19 +539,103 @@
   }
   function loadSection() {
     var grid = $('section-grid'); clear(grid); grid.kpSeen = {}; grid.scrollTop = 0;
-    each($('section-sorts').querySelectorAll('.btn'), function (b) { b.className = 'btn focusable' + (b.getAttribute('data-order') === section.order ? ' on' : ''); });
-    var path = section.sortable ? setParam(setParam(section.path, 'order', section.order), 'period', 'all') : section.path;
+    each($('section-sorts').querySelectorAll('.btn[data-order]'), function (b) { b.className = 'btn focusable' + (b.getAttribute('data-order') === section.order ? ' on' : ''); });
+    var path = section.sortable ? filterPath(setParam(setParam(section.path, 'order', section.order), 'period', 'all')) : section.path;
+    updateFilterBtn();
     site.page(path, function (err, d) {
       if (err) return;
+      if (section.sortable) section.def = P.filters(d) || section.def;
       var l = P.list(d);
       if (!l.items.length) grid.appendChild(el('div', 'empty', 'Здесь пусто'));
       fill(grid, l.items, l.hasNext ? pager(path) : null);
       if (grid.firstChild && grid.firstChild.className.indexOf('focusable') >= 0) focus(grid.firstChild);
     });
   }
-  each($('section-sorts').querySelectorAll('.btn'), function (b) {
-    b.onclick = function () { section.order = b.getAttribute('data-order'); loadSection(); };
+  each($('section-sorts').querySelectorAll('.btn[data-order]'), function (b) {
+    b.onclick = function () { section.order = b.getAttribute('data-order'); delete curFilter().order; loadSection(); };
   });
+  $('section-filter').onclick = function () { openFilter(); };
+
+  /* ---------- catalog filter (like the "Фильтр" panel of kino.watch/movie) ---------- */
+  function curFilter() { return section.f[section.path] || (section.f[section.path] = {}); }
+  function filterCount() { var n = 0, f = curFilter(), seen = {}; for (var k in f) if (f.hasOwnProperty(k)) { var b = k.split(':')[0]; if (!seen[b]) { seen[b] = 1; n++; } } return n; }
+  function updateFilterBtn() { var n = filterCount(); $('section-filter').textContent = n ? 'Фильтр (' + n + ')' : 'Фильтр'; $('section-filter').className = 'btn focusable' + (n ? ' on' : ''); }
+  function fieldDef(name) { var d = section.def; if (!d) return null; for (var i = 0; i < d.fields.length; i++) if (d.fields[i].name === name) return d.fields[i]; return null; }
+  /* the site wants ranges as "from;to": years=1990;1995 */
+  function filterPath(path) {
+    var f = curFilter(), done = {};
+    for (var k in f) {
+      if (!f.hasOwnProperty(k)) continue;
+      var p = k.split(':'), name = p[0];
+      if (p.length > 1) {
+        if (done[name]) continue; done[name] = 1;
+        var def = fieldDef(name) || { min: name === 'years' ? 1912 : 0, max: name === 'years' ? new Date().getFullYear() : 10 };
+        var a = f[name + ':from'], b = f[name + ':to'];
+        path = setParam(path, name, (a != null ? a : def.min) + ';' + (b != null ? b : def.max));
+      } else path = setParam(path, name, f[k]);
+    }
+    return path;
+  }
+  function optText(def, v) { for (var i = 0; i < def.options.length; i++) if (String(def.options[i].v) === String(v)) return def.options[i].t; return def.options[0] ? def.options[0].t : ''; }
+  function openFilter() {
+    if (!section.def) { toast('Фильтр ещё загружается'); return; }
+    showScreen('filter');
+    $('filter-title').textContent = 'Фильтр: ' + $('section-title').textContent;
+    renderFilter();
+  }
+  function renderFilter(focusName) {
+    var box = $('filter-box'); clear(box);
+    var f = curFilter(), first = null, want = null;
+    function btn(key, text, onclick) {
+      var b = el('button', 'btn focusable fbtn' + (f[key] != null ? ' on' : ''), text);
+      b.setAttribute('data-key', key); b.onclick = onclick; box.appendChild(b);
+      if (!first) first = b; if (key === focusName) want = b;
+      return b;
+    }
+    each(section.def.fields, function (def) {
+      if (def.type === 'select') {
+        var cur = f[def.name] != null ? f[def.name] : (def.name === 'order' ? section.order : def.value);
+        btn(def.name, def.label + ': ' + optText(def, cur), function () {
+          pick(def.label, def.options, cur, function (v) {
+            if (def.name === 'order') { section.order = v; delete f.order; }
+            else if (String(v) === String(def.options[0].v) || String(v) === String(def.value)) delete f[def.name]; else f[def.name] = v;
+            renderFilter(def.name);
+          });
+        });
+      } else if (def.type === 'range') {
+        each(['from', 'to'], function (side) {
+          var key = def.name + ':' + side, cur = f[key];
+          var vals = [], step = def.step || 1;
+          for (var x = def.min; x <= def.max + 1e-9; x += step) vals.push(Math.round(x * 10) / 10);
+          if (side === 'to') vals.reverse();
+          var opts = [{ v: '', t: 'Любой' }].concat(vals.map(function (v) { return { v: String(v), t: String(v) }; }));
+          btn(key, def.label + (side === 'from' ? ', от: ' : ', до: ') + (cur != null ? cur : 'любой'), function () {
+            pick(def.label + (side === 'from' ? ', от' : ', до'), opts, cur != null ? String(cur) : '', function (v) {
+              if (v === '') delete f[key]; else f[key] = v;
+              renderFilter(key);
+            });
+          });
+        });
+      }
+      // the site's checkboxes (Хочу HD / 4K / AC3, Без рекламы) are left out on purpose
+    });
+    var row = el('div', 'filter-actions'); box.appendChild(row);
+    var show = el('button', 'btn focusable primary', 'Показать'); row.appendChild(show);
+    show.onclick = function () { goBack(); loadSection(); };
+    var reset = el('button', 'btn focusable', 'Сбросить'); row.appendChild(reset);
+    reset.onclick = function () { section.f[section.path] = {}; section.order = 'updated'; renderFilter(); };
+    focus(want || first || show);
+  }
+  /* pick(title, [{v,t}], current, cb(v)) — list of choices in an overlay */
+  function pick(title, options, cur, cb) {
+    var buttons = [], sel = null;
+    each(options, function (o) {
+      var b = el('button', 'btn focusable' + (String(o.v) === String(cur) ? ' on' : ''), o.t);
+      b.onclick = function () { overlay.close(); cb(o.v); };
+      buttons.push(b); if (String(o.v) === String(cur)) sel = b;
+    });
+    overlay.show(title, buttons, $('filter-overlay'), sel);
+  }
 
   /* ---------- bookmarks ---------- */
   function openBookmarks() {
@@ -659,6 +747,14 @@
           actions.appendChild(fromStart);
         }
       });
+    }
+    if (it.trailer) {
+      var tr = el('button', 'btn focusable', 'Трейлер');
+      tr.onclick = function () {
+        player.start({ trailer: true, episodes: [], index: 0, title: it.title + ' — трейлер',
+          ep: { mediaId: 0, season: 0, number: 1, title: 'Трейлер', duration: 0, time: 0, watched: true, manifest: it.trailer } }, 0);
+      };
+      actions.appendChild(tr);
     }
     if (it.subscribed !== null) {
       var wl = el('button', 'btn focusable', it.subscribed ? '✓ Я смотрю' : '+ Я смотрю');
@@ -850,7 +946,7 @@
     },
     /* progress to the site, like its own player: only after the first minute */
     mark: function (force) {
-      var c = player.ctx; if (!c) return;
+      var c = player.ctx; if (!c || c.trailer) return;   // a trailer is not the film: nothing to save
       var t = Math.floor(video.currentTime || 0);
       if (t < 60) return;
       if (!force && Math.abs(t - player.lastSent) < 10) return;
@@ -859,7 +955,7 @@
       c.ep.time = t;
     },
     markWatched: function (on) {
-      var c = player.ctx; if (!c) return;
+      var c = player.ctx; if (!c || c.trailer) return;
       player.completedSent = on;
       site.post('/item/update-watching', { media_id: c.ep.mediaId, c: on ? 1 : 0 });
       c.ep.watched = on;
@@ -886,9 +982,9 @@
       $('osd-title').textContent = it.title || ctx.title;
       $('osd-orig').textContent = it.orig || '';
       $('osd-year').textContent = it.info ? (infoValue(it, 'Год') || '').replace(/\D.*$/, '') : '';
-      $('osd-ep').textContent = it.serial ? 'S' + pad(ep.season) + 'E' + pad(ep.number) + (ep.title ? ' · ' + ep.title : '') : (ctx.episodes.length > 1 ? 'Часть ' + ep.number : '');
+      $('osd-ep').textContent = ctx.trailer ? 'Трейлер' : it.serial ? 'S' + pad(ep.season) + 'E' + pad(ep.number) + (ep.title ? ' · ' + ep.title : '') : (ctx.episodes.length > 1 ? 'Часть ' + ep.number : '');
       var img = $('osd-poster'); if (it.poster) { img.src = it.poster; img.style.display = ''; } else img.style.display = 'none';
-      var many = it.serial || ctx.episodes.length > 1;
+      var many = !ctx.trailer && (it.serial || ctx.episodes.length > 1);
       each(['ctl-prev', 'ctl-next', 'ctl-episodes'], function (id) { $(id).className = 'ctl focusable' + (many ? '' : ' hidden-ctl'); });
       if (many && ctx.index === 0) $('ctl-prev').className += ' hidden-ctl';
     },
@@ -1071,6 +1167,7 @@
   });
   video.addEventListener('ended', function () {
     var c = player.ctx; if (!c) return;
+    if (c.trailer) return goBack();
     if (!player.completedSent) player.markWatched(true);
     if (settings.autonext && item.data && item.data.serial) {
       nextEpisode(c, function (list, idx) {

@@ -77,7 +77,7 @@
     set: function (k, v) { try { localStorage.setItem('kp_' + k, JSON.stringify(v)); } catch (e) {} },
     del: function (k) { try { localStorage.removeItem('kp_' + k); } catch (e) {} }
   };
-  var DEFAULTS = { engine: 'auto', autonext: true, audio: '', audioLang: '', subs: 'off' };
+  var DEFAULTS = { engine: 'auto', autonext: true, audio: '', audioLang: '', subs: 'off', speed: 1 };
   var settings = store.get('settings2', {});
   for (var dk in DEFAULTS) if (!(dk in settings)) settings[dk] = DEFAULTS[dk];
   function saveSettings() { store.set('settings2', settings); }
@@ -1015,15 +1015,32 @@
       player.afterLoad(true);
     },
     onMeta: null,
+    /* playback speed: the chosen one (1× by default) is kept for every video and
+       restored if something else (e.g. the TV's own fast-forward key) changes it */
+    SPEEDS: [0.5, 0.75, 1, 1.25, 1.5, 2],
+    speed: function () { var v = parseFloat(settings.speed); return v > 0 ? v : 1; },
+    applySpeed: function () {
+      var v = player.speed();
+      player.settingRate = true;
+      try { video.defaultPlaybackRate = v; video.playbackRate = v; } catch (e) {}
+      player.settingRate = false;
+      player.showSpeed();
+    },
+    showSpeed: function () {
+      var info = $('osd-info'), base = (info.textContent || '').replace(/ · [\d.,]+×$/, ''), v = player.speed();
+      info.textContent = base + (v !== 1 ? ' · ' + String(v).replace('.', ',') + '×' : '');
+    },
     afterLoad: function (startHandled) {
       var c = player.ctx;
       player.onMeta = function () {
         if (player.ctx !== c) return;
         if (!startHandled && c.startTime > 0) { try { video.currentTime = c.startTime; } catch (e) {} }
         if (player.engine === 'native') player.applyPrefs();
+        player.applySpeed();
         player.msg('');
       };
       video.addEventListener('loadedmetadata', player.onMeta);
+      player.applySpeed();
       var p = video.play(); if (p && p['catch']) p['catch'](function () {});
       player.showOsd(5000);
       clearInterval(player.markTimer);
@@ -1121,6 +1138,10 @@
         section('Субтитры', subs, function (x) { settings.subs = x.off ? 'off' : x.name; saveSettings(); });
       }
       if (subsMode) { if (!m.firstChild) m.appendChild(el('h2', null, 'Нет дорожек и субтитров')); return player.showMenu(); }
+      section('Скорость', player.SPEEDS.map(function (v) {
+        return { name: v === 1 ? 'Обычная (1×)' : String(v).replace('.', ',') + '×', on: player.speed() === v,
+          pick: function () { settings.speed = v; saveSettings(); player.applySpeed(); toast('Скорость: ' + (v === 1 ? 'обычная' : String(v).replace('.', ',') + '×')); } };
+      }));
       section('Качество', player.qualityList());
       m.appendChild(el('h2', null, 'Плеер: ' + player.engine));
       var other = player.engine === 'native' ? 'hlsjs' : 'native';
@@ -1164,6 +1185,11 @@
   video.addEventListener('error', function () {
     if (!player.ctx || player.engine !== 'native') return;
     player.fail('код ' + (video.error && video.error.code));
+  });
+  video.addEventListener('ratechange', function () {
+    // keep the chosen speed: the TV may change it on its own (its fast-forward key)
+    if (player.settingRate || !player.ctx || current !== 'player') return;
+    if (video.playbackRate > 0 && Math.abs(video.playbackRate - player.speed()) > 0.01) setTimeout(player.applySpeed, 0);
   });
   video.addEventListener('ended', function () {
     var c = player.ctx; if (!c) return;

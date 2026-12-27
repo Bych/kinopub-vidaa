@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=1920, height=1080, user-scalable=no">
   <title>Kinowatch</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
   <!-- Вход: логин и пароль от kino.watch -->
@@ -135,6 +135,7 @@
           <button class="ctl focusable" data-ctl="play" id="ctl-play2" title="Пауза">❚❚</button>
           <button class="ctl focusable" data-ctl="next" id="ctl-next" title="Следующая серия"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14l10-7z"/><path d="M18 5v14"/></svg></button>
           <span class="osd-time"><span id="osd-cur">0:00</span> / <span id="osd-dur">0:00</span></span>
+          <span class="osd-seek" id="osd-seek"></span>
           <span class="osd-right">
             <button class="ctl focusable" data-ctl="episodes" id="ctl-episodes" title="Серии"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" stroke-width="3"/></svg></button>
             <button class="ctl focusable" data-ctl="subs" id="ctl-subs" title="Звук и субтитры"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6"/></svg></button>
@@ -158,6 +159,6 @@
 
   <script src="config.js?v=24"></script>
   <script src="parser.js?v=24"></script>
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>

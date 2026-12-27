@@ -857,13 +857,13 @@
 
     /* Remote: the first key press only shows the panel (OK also pauses), focus on ▶/❚❚.
        While the panel is shown the arrows move between its buttons (like the rest of
-       the app), OK presses the focused one; on the progress bar ←/→ = 10 s.
+       the app), OK presses the focused one; on the progress bar ←/→ = 10 s; holding the key speeds the step up (see step).
        Media keys (play/pause, rewind, fast-forward) work at any time. */
     key: function (c) {
       if (isKey(c, KEY.BACK) || isKey(c, KEY.STOP)) { goBack(); return true; }
       if (isKey(c, KEY.PLAY) || isKey(c, KEY.PAUSE)) { player.togglePause(); return true; }
-      if (isKey(c, KEY.REW)) { player.seek(-10); return true; }
-      if (isKey(c, KEY.FF)) { player.seek(10); return true; }
+      if (isKey(c, KEY.REW)) { player.step(-1); return true; }
+      if (isKey(c, KEY.FF)) { player.step(1); return true; }
       if (c === KEY.RED || c === KEY.GREEN || isKey(c, KEY.INFO)) { player.openMenu('subs'); return true; }
       if (c === KEY.YELLOW || c === KEY.BLUE || isKey(c, KEY.MENU)) { player.openMenu('settings'); return true; }
       if (c !== KEY.ENTER && c !== KEY.LEFT && c !== KEY.RIGHT && c !== KEY.UP && c !== KEY.DOWN) return false;
@@ -875,8 +875,8 @@
         return true;
       }
       var onBar = focused === $('osd-bar');
-      if (c === KEY.LEFT) { if (onBar) player.seek(-10); else move('left'); }
-      else if (c === KEY.RIGHT) { if (onBar) player.seek(10); else move('right'); }
+      if (c === KEY.LEFT) { if (onBar) player.step(-1); else move('left'); }
+      else if (c === KEY.RIGHT) { if (onBar) player.step(1); else move('right'); }
       else if (c === KEY.UP) move('up');
       else if (c === KEY.DOWN) move('down');
       else if (c === KEY.ENTER) { if (onBar) player.togglePause(); else player.ctl(focused.getAttribute('data-ctl')); }
@@ -887,8 +887,8 @@
     /* what a panel button does (remote OK or a pointer click) */
     ctl: function (c) {
       if (c === 'back') return goBack();
-      if (c === 'rew') player.seek(-10);
-      else if (c === 'ff') player.seek(10);
+      if (c === 'rew') player.step(-1);
+      else if (c === 'ff') player.step(1);
       else if (c === 'prev') player.jump(-1);
       else if (c === 'next') player.jump(1);
       else if (c === 'episodes') return player.openEpisodes();
@@ -930,12 +930,31 @@
     },
     msg: function (text) { var m = $('player-msg'); m.textContent = text || ''; m.className = 'player-msg' + (text ? ' show' : ''); },
     togglePause: function () { if (video.paused) video.play(); else { video.pause(); player.mark(true); } player.showOsd(); },
+    /* One press of ←/→ (or ⏪/⏩) = 10 s. Holding the key (the TV repeats it) or pressing
+       again and again without a pause makes the step grow with the time held:
+       10 s → 30 s → 1 min → 2 min → 5 min. A pause of 0.6 s (then the jump is made) or the
+       other direction starts again from 10 s. The step is scaled by the time since the previous press
+       (one full step per 0.2 s), so the speed is the same whatever the TV's repeat rate. */
+    STEPS: [[0, 10], [2000, 30], [4000, 60], [6000, 120], [9000, 300]],
+    run: null,
+    step: function (dir) {
+      var now = +new Date(), r = player.run;
+      if (!r || r.dir !== dir || now - r.last > 600) r = player.run = { dir: dir, start: now, last: 0 };
+      var held = now - r.start, size = 10;
+      for (var i = 0; i < player.STEPS.length; i++) if (held >= player.STEPS[i][0]) size = player.STEPS[i][1];
+      var k = r.last ? Math.min(1, (now - r.last) / 200) : 1;
+      r.last = now; r.size = size;
+      player.seek(dir * size * k);
+    },
     seek: function (d) {
       player.seekAcc += d; clearTimeout(player.seekTimer);
       var target = Math.max(0, Math.min((video.duration || 1e9) - 2, video.currentTime + player.seekAcc));
       $('osd-cur').textContent = fmtTime(target); $('osd-fill').style.width = (video.duration ? target / video.duration * 100 : 0) + '%';
+      var diff = target - video.currentTime, r = player.run;
+      $('osd-seek').textContent = Math.abs(diff) >= 1 ? (diff < 0 ? '−' : '+') + fmtTime(Math.abs(diff)) +
+        (r && r.size > 10 ? '  ·  шаг ' + (r.size < 60 ? r.size + ' сек' : r.size / 60 + ' мин') : '') : '';
       player.showOsd();
-      player.seekTimer = setTimeout(function () { video.currentTime = target; player.seekAcc = 0; }, 400);
+      player.seekTimer = setTimeout(function () { video.currentTime = target; player.seekAcc = 0; player.run = null; $('osd-seek').textContent = ''; }, 600);
     },
     updateOsd: function () {
       if (player.seekAcc) return;
@@ -990,7 +1009,7 @@
     },
     startNative: function () {
       var c = player.ctx; player.engine = 'native'; c.triedNative = true;
-      $('osd-info').textContent = 'встроенный плеер';
+      $('osd-info').textContent = '';
       video.src = c.ep.manifest;
       video.load();
       player.afterLoad();
@@ -1000,7 +1019,7 @@
     },
     startHlsJs: function () {
       var c = player.ctx; player.engine = 'hls.js'; c.triedHlsJs = true;
-      $('osd-info').textContent = 'hls.js';
+      $('osd-info').textContent = '';
       var hls = new window.Hls({ startPosition: c.startTime > 0 ? c.startTime : -1, maxBufferLength: 60, capLevelToPlayerSize: false });
       player.hls = hls;
       hls.on(window.Hls.Events.ERROR, function (ev, data) {
@@ -1027,8 +1046,8 @@
       player.showSpeed();
     },
     showSpeed: function () {
-      var info = $('osd-info'), base = (info.textContent || '').replace(/ · [\d.,]+×$/, ''), v = player.speed();
-      info.textContent = base + (v !== 1 ? ' · ' + String(v).replace('.', ',') + '×' : '');
+      var v = player.speed();   // only a non-normal speed is shown; the player name is not
+      $('osd-info').textContent = v !== 1 ? 'скорость ' + String(v).replace('.', ',') + '×' : '';
     },
     afterLoad: function (startHandled) {
       var c = player.ctx;

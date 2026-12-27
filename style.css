@@ -228,6 +228,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .ctl { line-height: 0; }
 .osd-panel { display: flex; align-items: center; line-height: normal; }
 .osd-panel .osd-time { margin-left: 24px; }
+.osd-seek { margin-left: 24px; font-size: 30px; line-height: 40px; color: #27c98a; white-space: pre; }
 .osd-right { float: none; margin-left: auto; }
 
 /* new-episodes badge: top right, like on kino.watch */

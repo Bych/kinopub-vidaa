@@ -534,9 +534,7 @@
       clear(wl); wl.kpSeen = {};
       wl.parentNode.style.display = items.length ? '' : 'none';
       if (!items.length) return;
-      // series with new episodes first
-      items.sort(function (a, b) { return (parseInt(b.badge, 10) || 0) - (parseInt(a.badge, 10) || 0); });
-      fill(wl, items);
+      fill(wl, items);   // in the site's own order (as on kino.watch/watchlist), no re-sorting
       if (keep) {
         var back = wl.querySelector('.tile[data-id="' + keep + '"]');
         if (back && current === 'home') focus(back);

@@ -861,7 +861,8 @@
   function selectSeason(n) {
     function show(list) {
       item.season = n; item.episodes = list;
-      renderItem(function () { return $('item-episodes').firstChild || $('item-seasons').firstChild; });
+      // focus stays on the chosen season's button, so ←/→ keep moving between seasons
+      renderItem(function () { var on = $('item-seasons').querySelector('.btn.on'); return on || $('item-episodes').querySelector('.focusable'); });
     }
     if (item.cache[n]) return show(item.cache[n]);
     loadSeason(n, function (list) { if (list) show(list); });

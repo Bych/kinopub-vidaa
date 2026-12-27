@@ -506,21 +506,35 @@
     return items;
   }
   var watchRow = null, homeDirty = false;
+  /* Home rows (chosen by Vitaliy, 27.12.2026). Every row is a page of the site with the
+     site's own order, so it looks the same as there; "Ещё…" loads the page's next page. */
+  var HOME_ROWS = [
+    { title: 'Новинки: популярные', path: '/popular' },
+    { title: 'Новинки: горячие', path: '/hot' },
+    { title: 'Популярные сериалы', path: '/serial?order=watchers&period=all' },
+    { title: 'Новые сериалы', path: '/serial?order=added&period=all' }
+  ];
   function loadHome() {
     clear($('home-rows'));
     var wl = watchRow = row('Я смотрю');
     if (auth.user) loadWatchlist(false);
-    else wl.parentNode.style.display = 'none';
-    var rest = el('div'); $('home-rows').appendChild(rest);
-    site.page('/', function (err, d) {
-      if (err) return;
-      if (!auth.user) { auth.user = P.user(d); store.set('user', auth.user); }
-      each(P.home(d), function (r) {
-        var box = el('div', 'row'); box.appendChild(el('div', 'row-title', r.title));
-        var items = el('div', 'row-items'); box.appendChild(items); rest.appendChild(box);
-        fill(items, r.items, r.path ? pager(r.path, 0) : null);
+    else {
+      wl.parentNode.style.display = 'none';
+      site.page('/', function (err, d) {   // the user name (needed for /watchlist/<user>) is on any page
+        if (err) return;
+        auth.user = P.user(d); if (!auth.user) return;
+        store.set('user', auth.user); loadWatchlist(false);
       });
-      if (!screens.home.contains(focused)) focusFirst();
+    }
+    var rest = el('div'); $('home-rows').appendChild(rest);
+    each(HOME_ROWS, function (r) {
+      var items = row(r.title); rest.appendChild(items.parentNode);   // rows stay in this order whatever loads first
+      site.page(r.path, function (err, d) {
+        var l = err ? { items: [] } : P.list(d);
+        if (!l.items.length) { items.parentNode.style.display = 'none'; return; }
+        fill(items, l.items, l.hasNext ? pager(r.path) : null);
+        if (current === 'home' && (!focused || !screens.home.contains(focused))) focusFirst();
+      });
     });
   }
   /* «Я смотрю» row: the counters of unwatched episodes come from the site's page.

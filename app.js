@@ -153,6 +153,7 @@
     }
     current = name;
     screens[name].className = 'screen active';
+    if (name === 'home' && homeDirty && watchRow && auth.user) { homeDirty = false; loadWatchlist(true); }
     $('loader').className = 'loader' + (loading && name !== 'player' ? ' show' : '');
     var f = lastFocus[name];
     if (f && document.body.contains(f) && (f.offsetWidth || f.offsetHeight)) focus(f); else focusFirst();
@@ -445,6 +446,7 @@
   /* ---------- tiles ---------- */
   function tile(it) {
     var t = el('div', 'tile focusable');
+    t.setAttribute('data-id', it.id);
     var img = el('img'); img.src = it.poster; img.alt = ''; t.appendChild(img);
     if (it.badge) t.appendChild(el('span', 'badge', it.badge));   // new episodes, top right like on the site
     if (it.watched) { t.className += ' seen'; t.appendChild(el('span', 'tile-seen', '✓')); }   // watched: green check, like on the site
@@ -503,19 +505,12 @@
     $('home-rows').appendChild(r);
     return items;
   }
+  var watchRow = null, homeDirty = false;
   function loadHome() {
     clear($('home-rows'));
-    var wl = row('Я смотрю');
-    if (auth.user) {
-      site.page('/watchlist/' + encodeURIComponent(auth.user), function (err, d) {
-        var items = err ? [] : P.list(d).items;
-        if (!items.length) { wl.parentNode.style.display = 'none'; return; }
-        // series with new episodes first
-        items.sort(function (a, b) { return (parseInt(b.badge, 10) || 0) - (parseInt(a.badge, 10) || 0); });
-        fill(wl, items);
-        if (!focused || !document.body.contains(focused) || !screens.home.contains(focused)) focusFirst();
-      });
-    } else wl.parentNode.style.display = 'none';
+    var wl = watchRow = row('Я смотрю');
+    if (auth.user) loadWatchlist(false);
+    else wl.parentNode.style.display = 'none';
     var rest = el('div'); $('home-rows').appendChild(rest);
     site.page('/', function (err, d) {
       if (err) return;
@@ -526,6 +521,37 @@
         fill(items, r.items, r.path ? pager(r.path, 0) : null);
       });
       if (!screens.home.contains(focused)) focusFirst();
+    });
+  }
+  /* «Я смотрю» row: the counters of unwatched episodes come from the site's page.
+     After watched marks (by hand or by the player) it is loaded again when home is shown. */
+  function loadWatchlist(again) {
+    var wl = watchRow;
+    site.page('/watchlist/' + encodeURIComponent(auth.user), function (err, d) {
+      if (err) { if (!again) wl.parentNode.style.display = 'none'; return; }
+      var items = P.list(d).items;
+      var keep = again && focused && wl.contains(focused) ? focused.getAttribute('data-id') : null;
+      clear(wl); wl.kpSeen = {};
+      wl.parentNode.style.display = items.length ? '' : 'none';
+      if (!items.length) return;
+      // series with new episodes first
+      items.sort(function (a, b) { return (parseInt(b.badge, 10) || 0) - (parseInt(a.badge, 10) || 0); });
+      fill(wl, items);
+      if (keep) {
+        var back = wl.querySelector('.tile[data-id="' + keep + '"]');
+        if (back && current === 'home') focus(back);
+      }
+      if (current === 'home' && (!focused || !document.body.contains(focused) || !screens.home.contains(focused))) focusFirst();
+    });
+  }
+  function marksChanged(it, filmSeen) {
+    homeDirty = true;
+    // a film's green check on all tiles already shown
+    if (filmSeen == null) return;
+    each(document.querySelectorAll('.tile[data-id="' + it.id + '"]'), function (t) {
+      var c = t.querySelector('.tile-seen');
+      if (filmSeen && !c) { t.className += ' seen'; t.appendChild(el('span', 'tile-seen', '✓')); }
+      if (!filmSeen && c) { t.className = t.className.replace(/\s*\bseen\b/, ''); t.removeChild(c); }
     });
   }
   each($('screen-home').querySelectorAll('.topnav .btn'), function (b) {
@@ -909,6 +935,8 @@
   function afterMark(refocus) {
     var it = item.data;
     it.startIndex = -1;
+    var all = !it.serial; each(it.serial ? [] : it.episodes, function (v) { if (!v.watched) all = false; });
+    marksChanged(it, it.serial ? null : all);
     each(it.seasons || [], function (s) {
       var l = item.cache[s.number]; if (!l || !l.length) return;
       var all = true; each(l, function (v) { if (!v.watched) all = false; }); s.watched = all;
@@ -1087,6 +1115,7 @@
       player.completedSent = on;
       site.post('/item/update-watching', { media_id: c.ep.mediaId, c: on ? 1 : 0 });
       c.ep.watched = on;
+      homeDirty = true;
     },
 
     /* ctx = { episodes, index, ep, title } */

@@ -816,7 +816,8 @@
       actions.appendChild(sb);
     }
     if (it.favorites.length) {
-      var bm = el('button', 'btn focusable', '★ Закладки');
+      // like «Я смотрю»: "+ В закладки" / "✓ В закладках"
+      var bm = el('button', 'btn focusable fav-btn', favLabel(it));
       bm.onclick = function () { showFavorites(); };
       actions.appendChild(bm);
     }
@@ -919,14 +920,26 @@
     });
     renderItem(refocus);
   }
+  function favLabel(it) { var on = false; each(it.favorites, function (f) { if (f.on) on = true; }); return on ? '✓ В закладках' : '+ В закладки'; }
+  function updateFavBtn() { var b = $('item-actions').querySelector('.fav-btn'); if (b) setText(b, favLabel(item.data)); }
   function showFavorites() {
     var it = item.data, buttons = [];
+    if (it.favorites.length === 1) {
+      // one bookmark folder: the button switches at once, like «Я смотрю»
+      var f1 = it.favorites[0];
+      site.post('/favorites/change', { id: f1.id, item_id: it.id }, function (err) {
+        if (err) return;
+        f1.on = !f1.on; updateFavBtn();
+        toast(f1.on ? 'Добавлено в закладки' : 'Убрано из закладок');
+      });
+      return;
+    }
     each(it.favorites, function (f) {
       var b = el('button', 'btn focusable', (f.on ? '☑ ' : '☐ ') + f.title);
       b.onclick = function () {
         site.post('/favorites/change', { id: f.id, item_id: it.id }, function (err) {
           if (err) return;
-          f.on = !f.on; setText(b, (f.on ? '☑ ' : '☐ ') + f.title);
+          f.on = !f.on; setText(b, (f.on ? '☑ ' : '☐ ') + f.title); updateFavBtn();
         });
       };
       buttons.push(b);

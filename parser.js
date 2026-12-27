@@ -94,6 +94,9 @@
       if (!c.orig) c.orig = txt(box.querySelector('.kp-item-row-sub'));
     }
     if (!c.kp && !c.imdb) { var r = ratings(box); c.kp = r.kp; c.imdb = r.imdb; }
+    // quality flags in the top-left corner (CC, AC3, HD, 4K) and the green "watched" check
+    if (!c.flags || !c.flags.length) c.flags = toArr(box.querySelectorAll('.kp-flag')).map(txt).filter(function (x) { return x; });
+    if (box.querySelector('.kp-watched')) c.watched = true;
     return true;
   }
   /* Кинопоиск and IMDb ratings from the rating pills of a card ({kp:'7.9', imdb:'8.1'}).

@@ -447,6 +447,12 @@
     var t = el('div', 'tile focusable');
     var img = el('img'); img.src = it.poster; img.alt = ''; t.appendChild(img);
     if (it.badge) t.appendChild(el('span', 'badge', it.badge));   // new episodes, top right like on the site
+    if (it.flags && it.flags.length) {   // quality, top left like on the site: CC = subtitles, AC3 = 5.1 sound
+      var fl = el('span', 'tile-flags');
+      each(it.flags, function (f) { fl.appendChild(el('span', 'tf' + (/^(4K|UHD)/.test(f) ? ' tf-4k' : ''), f)); });
+      t.appendChild(fl);
+    }
+    if (it.watched) { t.className += ' seen'; t.appendChild(el('span', 'tile-seen', '✓')); }   // watched: green check, like on the site
     if (it.kp || it.imdb) {   // Кинопоиск and IMDb ratings at the bottom of the poster, like on the site
       var r = el('span', 'tile-rating');
       if (it.kp) { var k = el('span', 'tr-pill'); k.appendChild(el('b', 'tr-kp', 'КП')); k.appendChild(document.createTextNode(' ' + it.kp)); r.appendChild(k); }
@@ -543,9 +549,14 @@
   var section = { path: '/movie', order: 'updated', sortable: true, f: {}, def: null };
   function openSection(path, title, sortable) {
     if (section.path !== path) section.def = null;
+    // «Новинки» (like the site's /popular, /new, /hot tabs): own tabs instead of the sorts and filter
+    var fresh = /^\/(popular|new|hot)$/.test(path);
+    if (fresh) sortable = false;
     section.path = path; section.sortable = !!sortable;
     $('section-title').textContent = title;
     $('section-sorts').style.display = sortable ? '' : 'none';
+    $('section-tabs').style.display = fresh ? '' : 'none';
+    each($('section-tabs').querySelectorAll('.btn'), function (b) { b.className = 'btn focusable' + (b.getAttribute('data-path') === path ? ' on' : ''); });
     showScreen('section');
     loadSection();
   }
@@ -567,6 +578,9 @@
     b.onclick = function () { section.order = b.getAttribute('data-order'); delete curFilter().order; loadSection(); };
   });
   $('section-filter').onclick = function () { openFilter(); };
+  each($('section-tabs').querySelectorAll('.btn'), function (b) {
+    b.onclick = function () { openSection(b.getAttribute('data-path'), 'Новинки', false); focus(b); };
+  });
 
   /* ---------- catalog filter (like the "Фильтр" panel of kino.watch/movie) ---------- */
   function curFilter() { return section.f[section.path] || (section.f[section.path] = {}); }
@@ -799,6 +813,13 @@
       };
       actions.appendChild(wl);
     }
+    if (!it.serial && it.episodes.length) {
+      // a film: mark it watched / not watched by hand (all parts at once)
+      var seenAll = true; each(it.episodes, function (v) { if (!v.watched) seenAll = false; });
+      var sb = el('button', 'btn focusable seen-btn', seenAll ? '✓ Просмотрен' : 'Отметить просмотренным');
+      sb.onclick = function () { markMedia(it.episodes, !seenAll, function () { return $('item-actions').querySelector('.seen-btn'); }); };
+      actions.appendChild(sb);
+    }
     if (it.favorites.length) {
       var bm = el('button', 'btn focusable', '★ Закладки');
       bm.onclick = function () { showFavorites(); };
@@ -811,13 +832,28 @@
         b.onclick = function () { selectSeason(s.number); };
         seasons.appendChild(b);
       });
+      var cur = null; each(it.seasons, function (s) { if (s.number === item.season) cur = s; });
+      if (cur && cur.id && item.episodes.length) {
+        // like the site's "Я видел сезон / Не видел сезон"; the ✓ shows the current state, OK switches it
+        var allSeen = true; each(item.episodes, function (v) { if (!v.watched) allSeen = false; });
+        var sm = el('button', 'btn focusable season-mark', allSeen ? '✓ Сезон просмотрен' : 'Отметить сезон просмотренным');
+        sm.onclick = function () { markSeason(cur, !allSeen); };
+        seasons.appendChild(sm);
+      }
       each(item.episodes, function (ep, i) {
+        var line = el('div', 'ep-line');
         var e = el('div', 'ep focusable' + (ep.watched ? ' watched' : ''));
         e.appendChild(document.createTextNode((ep.watched ? '✓ ' : '') + ep.number + '. ' + (ep.title || 'Эпизод ' + ep.number)));
         e.appendChild(el('span', 'ep-dur', fmtDur(ep.duration)));
         if (ep.time > 0 && ep.duration && !ep.watched) { var p = el('div', 'progress'); var i2 = el('i'); i2.style.width = Math.min(100, ep.time / ep.duration * 100) + '%'; p.appendChild(i2); e.appendChild(p); }
         e.onclick = function () { playEpisode(item.episodes, i); };
-        eps.appendChild(e);
+        line.appendChild(e);
+        // → from an episode: its check box, OK = watched / not watched
+        var mk = el('span', 'ep-mark focusable' + (ep.watched ? ' on' : ''), ep.watched ? '✓' : '');
+        mk.title = ep.watched ? 'Просмотрено' : 'Не просмотрено';
+        mk.onclick = function () { markMedia([ep], !ep.watched, function () { var m = $('item-episodes').querySelectorAll('.ep-mark'); return m[i]; }); };
+        line.appendChild(mk);
+        eps.appendChild(line);
       });
     }
     if (keepFocus) { var f = keepFocus(); if (f) focus(f); }
@@ -848,6 +884,41 @@
     for (var i = 0; i < eps.length; i++) if (eps[i].time > 0 && !eps[i].watched) return eps[i];
     for (i = 0; i < eps.length; i++) if (!eps[i].watched) return eps[i];
     return eps[0];
+  }
+  /* Watched marks by hand: the same request the site sends (POST /item/update-watching,
+     media_id or season_id + c=1/0). After a change our own choice of the next episode
+     is used instead of the one the site picked when the page was opened. */
+  function markMedia(list, on, refocus) {
+    var left = list.length, failed = false;
+    each(list, function (v) {
+      site.post('/item/update-watching', { media_id: v.mediaId, c: on ? 1 : 0 }, function (err) {
+        if (err) failed = true; else v.watched = on;
+        if (--left) return;
+        if (failed) toast('Не удалось сохранить отметку');
+        afterMark(refocus);
+        if (!failed && (list.length > 1 || !item.data.serial)) toast(on ? 'Отмечено как просмотренное' : 'Отметка снята');
+      });
+    });
+  }
+  function markSeason(s, on) {
+    site.post('/item/update-watching', { season_id: s.id, c: on ? 1 : 0 }, function (err) {
+      if (err) { toast('Не удалось сохранить отметку'); return; }
+      each(item.cache[s.number] || item.episodes, function (v) { v.watched = on; });
+      toast(on ? 'Сезон ' + s.number + ' отмечен как просмотренный' : 'Отметки сезона ' + s.number + ' сняты');
+      // seen a season → go on to the next one, so ▶ Смотреть offers its first episode
+      var next = null; each(item.data.seasons, function (x) { if (x.number > s.number && (!next || x.number < next.number)) next = x; });
+      if (on && next) { afterMark(); selectSeason(next.number); }
+      else afterMark(function () { return $('item-seasons').querySelector('.season-mark'); });
+    });
+  }
+  function afterMark(refocus) {
+    var it = item.data;
+    it.startIndex = -1;
+    each(it.seasons || [], function (s) {
+      var l = item.cache[s.number]; if (!l || !l.length) return;
+      var all = true; each(l, function (v) { if (!v.watched) all = false; }); s.watched = all;
+    });
+    renderItem(refocus);
   }
   function showFavorites() {
     var it = item.data, buttons = [];

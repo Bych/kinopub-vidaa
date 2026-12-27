@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=1920, height=1080, user-scalable=no">
   <title>Kinowatch</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <!-- Вход: логин и пароль от kino.watch -->
@@ -33,6 +33,7 @@
       <span class="logo small">Kinowatch</span>
       <nav class="topnav">
         <button class="btn focusable" data-action="search">Поиск</button>
+        <button class="btn focusable" data-action="section" data-path="/popular">Новинки</button>
         <button class="btn focusable" data-action="section" data-path="/movie">Фильмы</button>
         <button class="btn focusable" data-action="section" data-path="/serial">Сериалы</button>
         <button class="btn focusable" data-action="section" data-path="/anime">Аниме</button>
@@ -52,6 +53,11 @@
   <section id="screen-section" class="screen">
     <header class="topbar">
       <span class="logo small" id="section-title">Фильмы</span>
+      <nav class="topnav" id="section-tabs" style="display:none">
+        <button class="btn focusable" data-path="/popular">Популярные</button>
+        <button class="btn focusable" data-path="/new">Свежие</button>
+        <button class="btn focusable" data-path="/hot">Горячие</button>
+      </nav>
       <nav class="topnav" id="section-sorts">
         <button class="btn focusable" data-order="updated">Обновлённые</button>
         <button class="btn focusable" data-order="added">Новые</button>
@@ -158,7 +164,7 @@
   <div id="loader" class="loader">Загрузка…</div>
 
   <script src="config.js?v=24"></script>
-  <script src="parser.js?v=24"></script>
-  <script src="app.js?v=27"></script>
+  <script src="parser.js?v=28"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

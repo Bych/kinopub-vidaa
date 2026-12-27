@@ -163,6 +163,18 @@
     if (current === 'login') return exitApp();
     var prev = stack.pop();
     if (!prev) { if (current === 'home') return exitApp(); prev = 'home'; }
+    var left = 0; each(stack, function (s) { if (s === 'item') left++; });
+    if (prev === 'item' && item.hist.length > left) {
+      // back to an earlier film page: put its data back and focus the name that was opened
+      var h = item.hist.pop();
+      item.data = h.data; item.season = h.season; item.episodes = h.episodes; item.cache = h.cache; item.person = h.person;
+      renderItem();
+      showScreen('item', false);
+      var back = null;
+      each($('item-cast').querySelectorAll('.person'), function (e) { if (e.getAttribute('data-q') === h.person) back = e; });
+      focus(back || $('item-actions').querySelector('.btn'));
+      return;
+    }
     showScreen(prev, false);
   }
   function exitApp() {
@@ -480,7 +492,7 @@
   /* ---------- home ---------- */
   var homeLoaded = false;
   function openHome() {
-    stack = [];
+    stack = []; item.hist = [];
     showScreen('home', false);
     if (!homeLoaded) { homeLoaded = true; loadHome(); }
   }
@@ -679,18 +691,23 @@
   }
 
   /* ---------- item ---------- */
-  var item = { data: null, season: 0, episodes: [], cache: {} };
+  /* item.hist: film pages left for another screen (e.g. an actor's films) and then
+     replaced by a new film; going back restores them (see goBack) */
+  var item = { data: null, season: 0, episodes: [], cache: {}, hist: [] };
   function openItem(id) {
     site.page('/item/view/' + id, function (err, d) {
       if (err) return;
       var it = P.item(d);
       if (!it.id) { toast('Не удалось разобрать страницу'); return; }
+      if (item.data && current !== 'item' && stack.indexOf('item') >= 0)
+        item.hist.push({ data: item.data, season: item.season, episodes: item.episodes, cache: item.cache, person: item.person });
+      item.person = '';
       item.data = it; item.cache = {};
       item.season = it.currentSeason; item.episodes = it.episodes;
       item.cache[it.currentSeason] = it.episodes;
       renderItem();
       showScreen('item');
-      var pb = $('item-actions').querySelector('.btn'); if (pb) focus(pb);
+      var pb = $('item-actions').querySelector('.btn'); if (pb) focus(pb);   // not the first name above it
     });
   }
   function infoValue(it, key) { for (var i = 0; i < it.info.length; i++) if (it.info[i].k.indexOf(key) === 0) return it.info[i].v; return ''; }
@@ -718,8 +735,22 @@
     // (serials often have only "Создатель")
     var cast = infoValue(it, 'В ролях'), dir = infoValue(it, 'Режисс'), dirK = 'Режиссёр: ', castBox = $('item-cast'); clear(castBox);
     if (!dir) { dir = infoValue(it, 'Создатель'); dirK = 'Создатель: '; }
-    if (dir) { castBox.appendChild(el('span', 'item-cast-k', dirK)); castBox.appendChild(document.createTextNode(dir)); }
-    if (cast) { if (dir) castBox.appendChild(el('br')); castBox.appendChild(el('span', 'item-cast-k', 'В ролях: ')); castBox.appendChild(document.createTextNode(cast)); }
+    // every name is a link (like on the site): OK opens the films with this person
+    function people(list, mode, head) {
+      each(list.split(', '), function (name, i) {
+        name = name.replace(/^\s+|\s+$/g, ''); if (!name) return;
+        if (i) castBox.appendChild(document.createTextNode(', '));
+        var b = el('span', 'person focusable', name);
+        b.setAttribute('data-q', name);
+        b.onclick = function () {
+          item.person = name;
+          openSection('/item/search?query=' + encodeURIComponent(name) + '&mode=' + mode, head + name, false);
+        };
+        castBox.appendChild(b);
+      });
+    }
+    if (dir) { castBox.appendChild(el('span', 'item-cast-k', dirK)); people(dir, 'director', dirK); }
+    if (cast) { if (dir) castBox.appendChild(el('br')); castBox.appendChild(el('span', 'item-cast-k', 'В ролях: ')); people(cast, 'actor', 'С участием: '); }
     var simBox = $('item-similar'), simRow = $('item-similar-row'); clear(simRow); simRow.kpSeen = {}; simRow.scrollLeft = 0;
     simBox.style.display = it.similar && it.similar.length ? '' : 'none';
     fill(simRow, it.similar || [], null);

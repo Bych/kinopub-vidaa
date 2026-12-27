@@ -237,6 +237,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 /* item page: cast and "Похожие" */
 .item-cast { font-size: 24px; line-height: 34px; color: #c9ccd8; max-height: 102px; overflow: hidden; margin: -8px 0 22px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .item-cast-k { color: #8a8fa3; }
+/* names are links: no 3-line cut any more, a name never breaks across lines */
+.item-cast { max-height: none; overflow: visible; display: block; -webkit-line-clamp: none; }
+.person { white-space: nowrap; border-radius: 6px; }
+.person.focusable.focus { outline: none; background: #ff5c35; color: #fff; box-shadow: 0 0 0 5px #ff5c35; }
 .item-info { padding-bottom: 40px; }
 .episodes { height: auto; max-height: 440px; }
 .item-similar { margin-top: 26px; }

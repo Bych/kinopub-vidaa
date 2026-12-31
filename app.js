@@ -189,6 +189,11 @@
     if (!e) return;
     if (focused && focused.classList) focused.classList.remove('focus');
     focused = e; e.classList.add('focus');
+    // grids (search, sections): the next page is loaded when the focus gets near the end,
+    // so the list goes on as far as it is scrolled
+    var grid = e.parentNode, last = grid && grid.lastChild;
+    if (last && last !== e && last.kpLoad && !last.kpBusy && (grid.id === 'search-grid' || grid.id === 'section-grid') &&
+        e.getBoundingClientRect().top >= last.getBoundingClientRect().top - 2 * (e.offsetHeight + 20)) setTimeout(function () { last.kpLoad(true); }, 0);
     if (current === 'item' && $('item-actions').contains(e)) $('item-info').scrollTop = 0;   // back at the top: show the title again
     scrollIntoView(e);
   }
@@ -468,15 +473,19 @@
     var seen = container.kpSeen || (container.kpSeen = {});
     each(items, function (it) { if (seen[it.id]) return; seen[it.id] = 1; container.appendChild(tile(it)); });
     if (nextPage) {
-      var m = moreTile(function () {
+      var m = moreTile(function () { load(false); });
+      // auto = loaded ahead while the focus nears the end of a grid (see focus); the focus then stays put
+      var load = m.kpLoad = function (auto) {
+        if (m.kpBusy) return; m.kpBusy = true;
         var idx = Array.prototype.indexOf.call(container.children, m);
         nextPage(function (more, again) {
-          if (m.parentNode) container.removeChild(m);
+          if (!m.parentNode) return;   // the list was replaced meanwhile (e.g. a new search)
+          var wasOn = focused === m;
+          container.removeChild(m);
           fill(container, more, again ? nextPage : null);
-          var target = container.children[idx] || container.lastChild;
-          if (target) focus(target);
+          if (!auto || wasOn) { var target = container.children[idx] || container.lastChild; if (target) focus(target); }
         });
-      });
+      };
       container.appendChild(m);
     }
   }
@@ -724,11 +733,12 @@
     run: function () {
       if (search.q.length < 2) return;
       var grid = $('search-grid'); clear(grid); grid.kpSeen = {};
-      site.page('/item/search?query=' + encodeURIComponent(search.q), function (err, d) {
-        if (err) return;
-        var items = P.list(d).items;
-        if (!items.length) grid.appendChild(el('div', 'empty', 'Ничего не найдено'));
-        fill(grid, items);
+      var path = '/item/search?query=' + encodeURIComponent(search.q), q = search.q;
+      site.page(path, function (err, d) {
+        if (err || q !== search.q) return;
+        var l = P.list(d);
+        if (!l.items.length) grid.appendChild(el('div', 'empty', 'Ничего не найдено'));
+        fill(grid, l.items, l.hasNext ? pager(path) : null);   // all pages of results, not only the first
       });
     }
   };

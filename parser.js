@@ -96,7 +96,13 @@
     if (!c.kp && !c.imdb) { var r = ratings(box); c.kp = r.kp; c.imdb = r.imdb; }
     // quality flags in the top-left corner (CC, AC3, HD, 4K) and the green "watched" check
     if (!c.flags || !c.flags.length) c.flags = toArr(box.querySelectorAll('.kp-flag')).map(txt).filter(function (x) { return x; });
-    if (box.querySelector('.kp-watched')) c.watched = true;
+    if (hasClass(box, 'kp-poster')) { if (box.querySelector('.kp-watched')) c.watched = true; }
+    else {
+      // list rows (search, history): every row has a hidden .kp-watched; a watched one has
+      // the class is-watched and its «просмотрен» switch is on
+      var sw = box.querySelector('input[data-kp-watching]');
+      if (hasClass(box, 'is-watched') || (sw && sw.hasAttribute('checked'))) c.watched = true;
+    }
     return true;
   }
   /* Кинопоиск and IMDb ratings from the rating pills of a card ({kp:'7.9', imdb:'8.1'}).

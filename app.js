@@ -228,6 +228,11 @@
   /* geometric spatial navigation: nearest focusable in the pressed direction */
   function move(dir) {
     if (!focused || !scopeRoot().contains(focused)) return focusFirst();
+    // search: ↑ from the keyboard's top row goes to the FIRST (best) title of the list above it
+    if (dir === 'up' && current === 'search' && $('search-osk').contains(focused)) {
+      var sg = $('search-suggest').firstChild, top = $('search-osk').querySelector('.key');
+      if (sg && top && Math.abs(rect(focused).t - rect(top).t) < 10) return focus(sg);
+    }
     var cur = rect(focused), best = null, bestScore = Infinity;
     var root = scopeRoot();
     each(visibleFocusables(), function (e) {

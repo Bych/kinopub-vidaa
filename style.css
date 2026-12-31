@@ -55,6 +55,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 .search-right { position: absolute; left: 760px; top: 0; right: 0; bottom: 0; }
 .search-input { height: 80px; background: #1e2330; border-radius: 12px; padding: 0 24px; line-height: 80px; font-size: 40px; overflow: hidden; white-space: nowrap; margin-bottom: 24px; }
 .search-input .caret { color: #ff5c35; }
+/* titles that match what is typed (under the keyboard), like the site's search list */
+.suggest { margin-top: 16px; }
+.sugg { height: 56px; line-height: 56px; padding: 0 20px; margin-bottom: 6px; border-radius: 10px; background: #1e2330; font-size: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sugg-hit { color: #27c98a; }
+.sugg-type { color: #8a8fa3; font-size: 20px; margin-left: 12px; }
+.sugg.focusable.focus { outline: none; background: #ff5c35; color: #fff; }
+.sugg.focus .sugg-hit, .sugg.focus .sugg-type { color: #fff; }
 .osk { width: 640px; }
 .osk .key { display: inline-block; width: 60px; height: 60px; margin: 0 4px 8px 0; line-height: 60px; text-align: center; background: #1e2330; border-radius: 8px; font-size: 28px; }
 .osk .key.wide { width: 188px; }

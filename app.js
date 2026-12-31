@@ -719,6 +719,10 @@
   }
 
   /* ---------- search ---------- */
+  /* Like the site: while typing, a list of matching titles (the site's own autocomplete
+     service) appears under the keyboard — OK on one opens it. «Найти» shows all results. */
+  var SUGGEST_URL = 'https://api.kinopub.link/v1.1/autocomplete?query=';
+  var SUGGEST_TYPES = { movie: 'фильм', serial: 'сериал', documovie: 'докфильм', docuserial: 'докусериал', concert: 'концерт', tvshow: 'ТВ-шоу', '3D': '3D', anime: 'аниме', sport: 'спорт' };
   var search = {
     q: '', timer: null, osk: null,
     type: function (ch) {
@@ -728,7 +732,32 @@
       else search.q += ch;
       var inp = $('search-input'); clear(inp); inp.appendChild(document.createTextNode(search.q)); inp.appendChild(el('span', 'caret', '|'));
       clearTimeout(search.timer);
-      if (search.q.length >= 3) search.timer = setTimeout(search.run, 800);
+      search.timer = setTimeout(search.suggest, 300);
+    },
+    suggest: function () {
+      var q = search.q, box = $('search-suggest');
+      if (q.length < 2) { clear(box); return; }
+      var x = new XMLHttpRequest();
+      x.open('GET', SUGGEST_URL + encodeURIComponent(q));
+      x.onload = function () {
+        if (q !== search.q) return;   // typed further meanwhile
+        var list; try { list = JSON.parse(x.responseText); } catch (e) { list = []; }
+        var had = focused && box.contains(focused);
+        clear(box);
+        each((list || []).slice(0, 7), function (s) {
+          var row = el('div', 'sugg focusable'), v = String(s.value || ''), at = v.toLowerCase().indexOf(q.toLowerCase());
+          if (at >= 0) {   // the typed part in green, like on the site
+            row.appendChild(document.createTextNode(v.slice(0, at)));
+            row.appendChild(el('span', 'sugg-hit', v.slice(at, at + q.length)));
+            row.appendChild(document.createTextNode(v.slice(at + q.length)));
+          } else row.appendChild(document.createTextNode(v));
+          if (SUGGEST_TYPES[s.type]) row.appendChild(el('span', 'sugg-type', SUGGEST_TYPES[s.type]));
+          row.onclick = function () { openItem(s.id); };
+          box.appendChild(row);
+        });
+        if (had) { if (box.firstChild) focus(box.firstChild); else focusFirst(); }
+      };
+      x.send();
     },
     run: function () {
       if (search.q.length < 2) return;
